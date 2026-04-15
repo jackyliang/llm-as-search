@@ -122,8 +122,8 @@ class OpenRouterClient:
 
         data = response.json()
 
-        # Extract content
-        content = data["choices"][0]["message"]["content"]
+        # Extract content (some models return null content)
+        content = data["choices"][0]["message"].get("content") or ""
 
         # Extract token usage, falling back to rough estimates
         usage = data.get("usage") or {}

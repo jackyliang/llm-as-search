@@ -13,11 +13,18 @@ from numpy import log2
 
 def ndcg_at_k(retrieved: list[int], relevant: set[int], k: int = 10) -> float:
     """Normalized Discounted Cumulative Gain at k."""
-    cutoff = min(k, len(retrieved))
+    # Deduplicate while preserving order — duplicates should not inflate DCG.
+    seen: set[int] = set()
+    deduped: list[int] = []
+    for doc_id in retrieved:
+        if doc_id not in seen:
+            seen.add(doc_id)
+            deduped.append(doc_id)
+    cutoff = min(k, len(deduped))
     dcg = sum(
         1.0 / log2(i + 2)
         for i in range(cutoff)
-        if retrieved[i] in relevant
+        if deduped[i] in relevant
     )
     ideal_cutoff = min(k, len(relevant))
     idcg = sum(1.0 / log2(i + 2) for i in range(ideal_cutoff))
