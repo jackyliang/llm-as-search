@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
+from pathlib import Path
 
 from datasets import load_dataset
 
@@ -41,15 +42,44 @@ _dataset_cache: dict[str, dict] = {}
 _qrels_cache: dict[str, object] = {}
 
 
+def _load_qrels() -> list[dict]:
+    """Load qrels from local cache if available, otherwise from HuggingFace."""
+    if "all" in _qrels_cache:
+        return _qrels_cache["all"]
+
+    local_path = Path(__file__).parent / "cqadupstack_qrels.json"
+    if local_path.exists():
+        import json
+        with open(local_path) as f:
+            rows = json.load(f)
+        _qrels_cache["all"] = rows
+        return rows
+
+    qrels_ds = load_dataset("BeIR/cqadupstack-qrels", split="test")
+    rows = [{"query-id": r["query-id"], "corpus-id": r["corpus-id"], "score": r["score"]} for r in qrels_ds]
+    _qrels_cache["all"] = rows
+    return rows
+
+
 def _load_raw(subdomain: str) -> dict:
     if subdomain not in _dataset_cache:
-        corpus = load_dataset("BeIR/cqadupstack", subdomain, split="corpus")
-        queries = load_dataset("BeIR/cqadupstack", subdomain, split="queries")
-        # Qrels are shared across all subdomains (no config parameter).
-        # Cache separately since it's the same for every subdomain.
-        if "all" not in _qrels_cache:
-            _qrels_cache["all"] = load_dataset("BeIR/cqadupstack-qrels", split="test")
-        qrels = _qrels_cache["all"]
+        import json as _json
+        evals_dir = Path(__file__).parent
+
+        # Try local cache first (avoids HF download hangs in background processes)
+        corpus_path = evals_dir / f"cqadupstack_{subdomain}_corpus.json"
+        queries_path = evals_dir / f"cqadupstack_{subdomain}_queries.json"
+
+        if corpus_path.exists() and queries_path.exists():
+            with open(corpus_path) as f:
+                corpus = _json.load(f)
+            with open(queries_path) as f:
+                queries = _json.load(f)
+        else:
+            corpus = list(load_dataset("BeIR/cqadupstack", subdomain, split="corpus"))
+            queries = list(load_dataset("BeIR/cqadupstack", subdomain, split="queries"))
+
+        qrels = _load_qrels()
         _dataset_cache[subdomain] = {
             "corpus": corpus,
             "queries": queries,
